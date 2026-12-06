@@ -6,7 +6,7 @@ It documents the currently observed model tree structure used in the reference s
 
 - it shows how LLM, diffusion, and cache assets are separated
 - it shows that some model families are single files while others are small directories
-- it shows where multimodal layouts use both `model.gguf` and `mmproj.gguf`
+- it shows how split GGUF shards share a directory
 - it shows where placeholder directories are intentionally kept for future assets
 - it shows where symlinks are used to preserve compatibility without storing duplicate large files
 
@@ -27,32 +27,9 @@ Read this tree as a concrete example of a workable layout, not as a required uni
 │   │   └── transformers
 │   └── llama.cpp
 ├── llm
-│   ├── gemma-4-26B-A4B-it-UD-Q5_K_XL.gguf
-│   ├── GLM-4.7-Flash-UD-Q6_K_XL.gguf
-│   ├── nomic-embed-text-v1.5.Q4_K_M.gguf
-│   ├── nomic-embed-text-v2-moe.Q8_0.gguf
-│   ├── nvidia_Nemotron-3-Nano-30B-A3B-Q5_K_L.gguf
-│   ├── O-Researcher-72B-rl.i1-Q4_K_M.gguf
-│   ├── Qwen3.5-27B-UD-Q6_K_XL.gguf
-│   ├── Qwen3.5-35B-A3B-UD-Q6_K_XL.gguf
-│   ├── Qwen3.5-9B-UD-Q6_K_XL.gguf
-│   ├── Qwen3-Coder-Next-UD-Q4_K_XL.gguf
-│   ├── Qwen3-Embedding-8B-Q6_K.gguf
-│   ├── Qwen3-Embedding-8B-Q8_0.gguf
-│   ├── Qwen3-VL-30B-A3B-Instruct-Q4_K_M
-│   │   ├── mmproj.gguf
-│   │   └── model.gguf
-│   ├── Qwen3-VL-8B-Instruct-abliterated-v2
-│   │   ├── mmproj.gguf
-│   │   └── model.gguf
-│   ├── Qwen3-VL-Embedding-8B-Q8_0
-│   │   ├── mmproj.gguf -> /mnt/ai-models/llm/Qwen3-VL-8B-Instruct-abliterated-v2/mmproj.gguf
-│   │   └── model.gguf
-│   ├── Qwen3-VL-Reranker-8B
-│   │   ├── mmproj.gguf
-│   │   └── model.gguf
-│   ├── speakleash_Bielik-11B-v3.0-Instruct-Q8_0.gguf
-│   └── tinyllama-1.1b-chat-v1.0.Q4_0.gguf
+│   └── Qwen4-35B-A3B-UD-Q6_K_XL
+│       ├── Qwen4-35B-A3B-UD-Q6_K_XL-00001-of-00002.gguf
+│       └── Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
 └── sd
     ├── archive
     │   ├── 2026-04-05-manifest

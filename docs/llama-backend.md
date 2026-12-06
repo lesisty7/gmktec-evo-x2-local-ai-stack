@@ -1,291 +1,139 @@
-# llama.cpp Backend
+# llama.cpp on GMKtec Evo-X2
 
-## Purpose
+The reference backend runs inside the Ubuntu 24.04 LXC on a Ryzen AI Max+ 395
+with Radeon 8060S (`gfx1151`). The router defaults to Vulkan and INI presets.
+Both backend paths below use [llama.cpp b13026](https://github.com/ggml-org/llama.cpp/releases/tag/b13026).
 
-The LLM backend is based on `llama.cpp` running directly inside the main AI LXC rather than inside a Docker container.
+## Vulkan router
 
-This keeps the serving path closer to the hardware while still allowing the rest of the stack to stay containerized.
+Run the following inside the Ubuntu LXC. The reference build used LunarG Vulkan
+SDK 1.4.363.1 for shaders and headers and Mesa RADV for the GPU driver. Check
+`vulkaninfo --summary` for the Radeon 8060S before serving models.
 
-## Current Operating Model
-
-The current design uses:
-
-- `llama-server`
-- router mode
-- a managed environment file
-- a managed model preset file
-- a systemd service for lifecycle control
-
-Key configuration concepts:
-
-- `router.env`
-- `models.ini`
-- a small management script plus a dedicated Vulkan wrapper
-
-In the reference setup, the operator-managed destination for `router.env` and `models.ini` is:
-
-- `/etc/llama/router.env`
-- `/etc/llama/models.ini`
-
-Public-safe examples are included here:
-
-- [../examples/llama/router.env.example](../examples/llama/router.env.example)
-- [../examples/llama/models.ini.example](../examples/llama/models.ini.example)
-- [../examples/llama/README.md](../examples/llama/README.md)
-- [../scripts/llama/update-llama.sh](../scripts/llama/update-llama.sh)
-- [../scripts/llama/update-llama-vulkan.sh](../scripts/llama/update-llama-vulkan.sh)
-
-## Required Directories
-
-The reference layout expects these paths to exist before the backend is fully useful:
-
-- `/etc/llama`
-- `/opt/llama.cpp`
-- `/mnt/ai-models/llm`
-- `/mnt/ai-models/cache/llama.cpp`
-- `/mnt/ai-models/cache/hf`
-
-These are not arbitrary details. They express the basic split between:
-
-- operator-owned config
-- checked-out source and built binaries
-- model assets
-- reusable cache data
-
-## What The User Must Do
-
-This repository does not ship models.
-
-A user starting from scratch must do both of these things:
-
-1. download their own GGUF models into the expected model directory, typically `/mnt/ai-models/llm`
-2. edit `models.ini` so the preset names, model paths, and routing choices match the models they actually installed
-
-Without those two steps, the backend layout may exist, but the router configuration will not reflect the real local model inventory.
-
-## Why Router Mode
-
-Router mode makes it practical to:
-
-- keep multiple model presets in one place
-- switch between models without rebuilding the whole stack
-- expose a cleaner serving interface to upstream tools
-- support chat, embeddings, and multimodal presets in one backend
-
-In the reference setup, router mode is intentionally limited to one loaded model at a time.
-
-That behavior is controlled in `router.env` through:
-
-- `LLAMA_MODELS_MAX=1`
-
-This keeps memory usage more predictable and fits the way the reference stack recycles idle models.
-
-## Current Backend Status
-
-As of `2026-04-08`, the documented reference setup defaults to `Vulkan` for `llama.cpp`.
-
-That is a pragmatic choice, not a claim that Vulkan is universally better.
-
-In the reference environment used to refresh this repository:
-
-- `Vulkan` loaded and generated correctly on tested models
-- `HIP/ROCm` remained available as a fallback path
-- recent `HIP/ROCm` tests hit repeated child-process crashes during tensor loading in:
-  `libhsa-runtime64.so.1.18.70101`
-
-Because of that, the public script now defaults to Vulkan while still allowing explicit ROCm/HIP rebuilds when needed.
-
-## Informal Vulkan Throughput Snapshot
-
-The numbers below are not a rigorous benchmark suite. They are practical single-environment observations from the refreshed reference setup, useful mainly as a rough expectation check for the current `Vulkan` path.
-
-Reference context:
-
-- backend: `Vulkan`
-- `llama.cpp`: `b8693`
-- hardware family: `GMKtec Evo-X2`, `Ryzen AI Max+ 395`, `Radeon 8060S / gfx1151`
-- measurements taken from real generation runs rather than from a dedicated synthetic bench harness
-
-| Model | Quant | Approx. GGUF size | Generated tokens | Wall time | Approx. generation speed |
-|---|---:|---:|---:|---:|---:|
-| `nvidia_Nemotron-3-Nano-30B-A3B` | `Q5_K_L` | `25G` | `1632` | `26s` | `61.75 tok/s` |
-| `gemma-4-26B-A4B-it` | `UD-Q5_K_XL` | `20G` | `1820` | `39s` | `46.38 tok/s` |
-| `Qwen3.5-35B-A3B` | `UD-Q6_K_XL` | `30G` | `2260` | `52s` | `43.30 tok/s` |
-| `GLM-4.7-Flash` | `UD-Q6_K_XL` | `25G` | `1844` | `37s` | `48.76 tok/s` |
-| `O-Researcher-72B-rl.i1` | `Q4_K_M` | `45G` | `395` | `1m 26s` | `4.59 tok/s` |
-| `Qwen3.5-27B` | `UD-Q6_K_XL` | `24G` | `1382` | `2m 56s` | `7.84 tok/s` |
-| `Qwen3.5-9B` | `UD-Q6_K_XL` | `8.2G` | `1186` | `48s` | `24.35 tok/s` |
-
-Treat these as a snapshot, not as a promise:
-
-- prompt shape matters
-- context length matters
-- router settings matter
-- future `llama.cpp`, Mesa, Vulkan, and kernel changes can move these numbers significantly
-
-In practical use, the biggest problem with larger dense models that spend time "thinking" is often not raw tokens-per-second throughput.
-
-The more noticeable issue is usually time to first output token.
-
-That is the delay users feel before anything appears on screen, and for some models it matters more than the eventual steady-state `tok/s` number.
-
-In the refreshed reference setup, models in the `gemma` A4B / `Nemotron` A3B family have felt especially good in practice because they combine strong usefulness with much better perceived responsiveness than some heavier alternatives.
-
-Those families are also interesting because they sit in the more efficient sparse or hybrid-MoE-style part of the local model landscape rather than behaving like straightforward dense large models all the way through.
-
-For `Nemotron-3-Nano-30B-A3B`, the practical target in this setup is not a tiny debug context but a genuinely large one. A working operating range around `250000` to `500000` tokens is a more representative target than low-context debugging presets.
-
-## Current Update and Build Procedure
-
-The current reference stack uses a management script named `update-llama.sh`.
-
-It should be run only inside the main Ubuntu LXC that hosts the AI runtime.
-
-Do not run this script on the Proxmox host.
-
-Its job is to manage:
-
-- repository updates
-- dependency installation
-- compilation
-- service mode selection
-- protection of existing config files
-- fast switching between scan modes without recompilation
-
-A public-safe reference version of that script is included here:
-
-- [../scripts/llama/update-llama.sh](../scripts/llama/update-llama.sh)
-- [../scripts/llama/update-llama-vulkan.sh](../scripts/llama/update-llama-vulkan.sh)
-
-Treat it as a reference implementation tied to this architecture style, not as a universal drop-in script for every AMD machine.
-
-`update-llama.sh` keeps the general operational flow of the older HIP/ROCm-first script, but now defaults to Vulkan for a currently working public-safe baseline. `update-llama-vulkan.sh` is just a thin wrapper that makes that default explicit.
-
-## Script Help
-
-For convenience, the public draft includes the current CLI help here as well:
-
-```text
-Usage: update-llama.sh [OPTIONS] [VERSION]
-
-Manages llama.cpp installation, compilation, dependencies, and systemd service.
-
-Arguments:
-  VERSION                    Tag, branch, or commit hash (default: b8693).
-                             (Ignored if using --switch-to-* flags).
-
-Update & Build Options:
-  --scan-folder              Perform FULL BUILD and set mode to directory scanning.
-                             This is the DEFAULT mode.
-  --scan-ini                 Perform FULL BUILD and set mode to INI preset.
-                             Requires /etc/llama/models.ini file.
-  --no-deps                  Skip system dependency installation (apt-get).
-
-Fast Switch Options (No Recompile):
-  --switch-to-scan-folder    Quickly reconfigure service to Folder Mode WITHOUT compiling.
-                             Fails if the binary does not exist.
-  --switch-to-scan-ini       Quickly reconfigure service to INI Mode WITHOUT compiling.
-                             Fails if the binary does not exist.
-
-General Options:
-  --check-only              Print status only (no changes).
-  -h, --help                 Show this help message.
-
-Backend selection:
-  Default backend is 'vulkan'.
-  To force ROCm/HIP for a run:
-    LLAMA_BACKEND=hip ./update-llama.sh --scan-ini
-  Dedicated Vulkan wrapper:
-    ./update-llama-vulkan.sh --scan-ini
-```
-
-## Operational Modes
-
-The script supports two main model discovery modes.
-
-### Scan Folder Mode
-
-Use this mode when the service should discover models directly from a models directory.
-
-Typical use:
+From the repository root, install the reference SDK build tools:
 
 ```bash
-./update-llama.sh
-./update-llama.sh --scan-folder
-./update-llama-vulkan.sh --scan-folder
+sdk_version=1.4.363.1
+archive="vulkansdk-linux-x86_64-${sdk_version}.tar.xz"
+curl -fLSs --retry 3 -o "$archive" \
+  "https://vulkan.lunarg.com/sdk/download/${sdk_version}/linux/${archive}"
+printf '%s  %s\n' \
+  b7867d8ca658563813af666f34b93db87f1b1c7d9d69d97e924c210c7ba33eb8 "$archive" |
+  sha256sum -c &&
+  sudo install -d /opt/llama-vulkan-sdk &&
+  sudo tar -xJf "$archive" -C /opt/llama-vulkan-sdk \
+    "${sdk_version}/x86_64/bin/glslc" "${sdk_version}/x86_64/include"
 ```
 
-### INI Preset Mode
-
-Use this mode when you want explicit model presets defined in `models.ini`.
-
-Typical use:
+Download both Qwen4 GGUF shards and install the preset as described in
+[the model setup](../examples/llama/README.md). Then build and start the router:
 
 ```bash
-./update-llama.sh --scan-ini
-./update-llama-vulkan.sh --scan-ini
+sudo ./scripts/llama/update-llama.sh
+./scripts/llama/update-llama.sh --check-only
+curl -fsS http://127.0.0.1:11434/v1/models
 ```
 
-This mode requires a valid `models.ini` file.
+The [Vulkan wrapper](../scripts/llama/update-llama-vulkan.sh) selects Vulkan
+explicitly. `LLAMA_VULKAN_SDK` overrides the SDK path and `LLAMA_BUILD_JOBS`
+limits build parallelism. When the SDK directory is absent, CMake uses system
+Vulkan tools and headers.
 
-## Fast Switches
+The manager creates missing presets and a router environment on first use.
+Existing `models.ini` stays in place. The manager backs up `router.env` and
+the systemd unit before changing their managed settings. For an existing
+installation, merge the new preset into your configuration if you want to keep
+other local entries.
 
-The script also supports fast mode switching without recompilation.
+| Option | Effect |
+|---|---|
+| `--scan-ini` | Build and configure the router from `/etc/llama/models.ini` (default). |
+| `--scan-folder` | Build and configure the router to discover GGUFs under `/mnt/ai-models/llm`. |
+| `--switch-to-scan-ini` or `--switch-to-scan-folder` | Change discovery mode using an existing binary. |
+| `--build-only` | Build `llama-server`, `llama-cli` and `llama-bench` with the router stopped. |
+| `--check-only` | Show binary, configuration and service status. |
+| `--no-deps` | Skip installing apt packages. |
 
-Examples:
+Append a tag, branch or commit to override the pinned release. Use the INI
+mode for the Qwen4 settings shown below. The router example allows two loaded
+models. Qwen4's `parallel = 2` controls concurrent requests to Qwen4 itself,
+with both slots drawing from the same 524,288-token KV cache.
+[Idle memory recycling](memory-recycling.md) describes the model timeout.
+
+## ROCm 10.0.0 on gfx1151
+
+The benchmark used the official llama.cpp ROCm 10 binary with AMD's matching
+`gfx1151` runtime in a separate directory. In this LXC, loading the older
+system ROCm 7.1.1 libraries caused a HIP crash during GPU stream creation.
+Keep the ROCm 10 environment scoped to the ROCm test process.
+
+Install the [AMD ROCm 10 gfx1151 tarball](https://rocm.docs.amd.com/en/docs-10.0.0/install/rocm.html)
+and the [b13026 release archive](https://github.com/ggml-org/llama.cpp/releases/tag/b13026)
+inside the LXC. Run from a directory where you want the extracted llama.cpp
+release:
 
 ```bash
-./update-llama.sh --switch-to-scan-folder
-./update-llama.sh --switch-to-scan-ini
+rocm_archive=therock-dist-linux-gfx1151-10.0.0.tar.gz
+curl -fLSs --retry 3 -o "$rocm_archive" \
+  "https://stable.repo.amd.com/rocm/core/tarball/$rocm_archive"
+printf '%s  %s\n' \
+  4feabd9f2da72352df37f6d714a54847d3fe913c0341fbe2a6542c1164024baf "$rocm_archive" |
+  sha256sum -c &&
+  sudo install -d /opt/rocm-10.0.0 &&
+  sudo tar -xzf "$rocm_archive" -C /opt/rocm-10.0.0
+
+llama_archive=llama-b13026-bin-ubuntu-rocm-10.0-x64.tar.gz
+curl -fLSs --retry 3 -o "$llama_archive" \
+  "https://github.com/ggml-org/llama.cpp/releases/download/b13026/$llama_archive"
+printf '%s  %s\n' \
+  7e3ea390fad6eabbc772700c13937a1b38b6b22f0b88fa72d1e71e729b3306ea "$llama_archive" |
+  sha256sum -c && tar -xzf "$llama_archive"
 ```
 
-These are useful when:
-
-- the binary already exists
-- you only want to change service mode
-- you do not want to rebuild `llama.cpp`
-
-## Check-Only Mode
-
-For a safe status check:
+Verify that `ldd` resolves the HIP and HSA libraries under `/opt/rocm-10.0.0`
+and that `--list-devices` shows the Radeon 8060S. This example starts a test
+router on loopback port 11435 using the checked-in Qwen4 preset. Set
+`preset` to an absolute path if running outside the repository root.
 
 ```bash
-./update-llama.sh --check-only
+preset="$PWD/examples/llama/models.ini.example"
+(
+  unset LLVM_PATH HSA_OVERRIDE_GFX_VERSION
+  export ROCM_PATH=/opt/rocm-10.0.0 HIP_PATH=/opt/rocm-10.0.0
+  export LD_LIBRARY_PATH="$ROCM_PATH/lib"
+  export PATH="$ROCM_PATH/bin:$PATH"
+
+  ldd ./llama-b13026/libggml-hip.so
+  ./llama-b13026/llama-server --list-devices
+  ./llama-b13026/llama-server --host 127.0.0.1 --port 11435 \
+    --models-preset "$preset" --models-max 2 --no-warmup
+)
 ```
 
-This is useful to inspect state without changing files or systemd configuration.
+For a source build, the manager also supports
+`sudo env LLAMA_BACKEND=hip ROCM_PATH=/opt/rocm-10.0.0 ./scripts/llama/update-llama.sh --scan-ini`.
+This requires a ROCm SDK with `bin/amdclang++` and targets `gfx1151`.
+To return an existing router to Vulkan, run the Vulkan wrapper with
+`--switch-to-scan-ini`.
 
-## Version Selection
+## Qwen4 benchmark
 
-You can also target a specific tag, branch, or commit:
+Measured on 2026-12-06 in the reference LXC using
+`Qwen4-35B-A3B-UD-Q6_K_XL`, a 524,288-token shared KV cache, two request
+slots, microbatch 1,024, Flash Attention and MTP with up to two draft tokens.
+The Vulkan column uses the LunarG SDK build. The ROCm column uses the official
+b13026 ROCm 10 release.
 
-```bash
-./update-llama.sh master
-./update-llama.sh b4450
-LLAMA_BACKEND=hip ./update-llama.sh b4450
-```
+| Measurement | Vulkan (default) | ROCm 10.0.0 |
+|---|---:|---:|
+| Single-request generation | **63.6 tok/s** | 59.6 tok/s |
+| Two concurrent requests, combined throughput | 85.3 tok/s | **91.3 tok/s** |
+| Prompt processing at 8,140 tokens | 1,117 tok/s | **1,214 tok/s** |
 
-## Practical Recommendation
-
-For public documentation, the safest way to explain this workflow is:
-
-1. keep `router.env` and `models.ini` as operator-owned files
-2. use the script to update and build
-3. use fast switches only when the binary is already known-good
-4. use `--check-only` before and after meaningful changes
-5. treat Vulkan as the current known-good default, not as a permanent architectural rule
-
-## Memory Recycling Note
-
-The reference stack also uses idle-based model shutdown through `sleep-idle-seconds` in `models.ini`.
-
-See [memory-recycling.md](memory-recycling.md) for the practical pattern and trade-offs.
-
-## What This Public Draft Does Not Include
-
-This draft intentionally does not publish:
-
-- private service units
-- live hostnames or private endpoints
-- production-specific model paths beyond illustrative examples
-- any credentials or tokens related to the backend
+Single-request generation is the median server-reported decode rate over six
+requests, each generating 192 tokens. Prompt processing is the median of the
+two long-prompt runs. Concurrent throughput is the median of two runs, each
+dividing the combined output tokens from two 512-token prompts by wall time,
+including prompt processing. Prompt caching was disabled. The long-prompt
+measurement used 8,140 input tokens with the server configured for a maximum
+context of 524,288.

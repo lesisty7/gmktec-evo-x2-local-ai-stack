@@ -1,24 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# =============================================================================
-# GMKtec Evo-X2: Professional llama.cpp Manager (Vulkan default, HIP/ROCm fallback)
-# Features: Build, Versioning, Mode Switching (Folder/INI), Config Protection
-#           Fast Mode Switching (No Recompile), Dependency Management
-# Note (2026-04-08):
-#   ROCm/HSA is currently isolated as a backend-specific runtime issue in this
-#   environment. On tested llama.cpp releases b7472, b8693 and recent master
-#   builds, multiple models crashed during tensor loading with:
-#     segfault in libhsa-runtime64.so.1.18.70101
-#   The same models load and generate correctly on Vulkan, so this script now
-#   defaults to Vulkan for a working setup while keeping HIP/ROCm available via:
-#     LLAMA_BACKEND=hip ./update-llama.sh ...
-# =============================================================================
+# GMKtec Evo-X2 llama.cpp build and router manager.
+# Vulkan is the default. HIP source builds require a separate ROCm 10 SDK.
 
 # --- 1. Default Configuration and Constants ---
 
-# Default operation mode (change to "ini" if you want it default without flags)
-DEFAULT_MODE="scan-folder"
+# Use explicit presets so split model and MTP settings are applied.
+DEFAULT_MODE="scan-ini"
 
 # System directories
 LLAMA_CONFIG_DIR="/etc/llama"
@@ -35,30 +24,22 @@ MODELS_DIR="/mnt/ai-models/llm"
 LLAMA_CACHE_DIR="/mnt/ai-models/cache/llama.cpp"
 HF_CACHE_DIR="/mnt/ai-models/cache/hf"
 
-# GPU / runtime settings (AMD Ryzen AI Max+ 395)
-# Keep the fallback override because it stabilized router startup during
-# troubleshooting. It is harmless for the current Vulkan default and remains
-# available if HIP/ROCm needs to be re-tested later.
-ROCM_PATH="/opt/rocm"
-HIP_PATH="/opt/rocm"
-HSA_OVERRIDE_GFX_VERSION="11.5.1"
-ROCR_VISIBLE_DEVICES="0"
+# Build settings for Radeon 8060S (gfx1151).
+ROCM_PATH="${ROCM_PATH:-/opt/rocm-10.0.0}"
+HIP_PATH="${HIP_PATH:-${ROCM_PATH}}"
 
-# Build settings
-# Default backend is Vulkan because it is the currently verified working path
-# on this host/LXC. HIP/ROCm stays available as an explicit opt-in backend.
 CMAKE_BUILD_TYPE="Release"
 LLAMA_BACKEND="${LLAMA_BACKEND:-vulkan}"
+LLAMA_VULKAN_SDK="${LLAMA_VULKAN_SDK:-/opt/llama-vulkan-sdk/1.4.363.1/x86_64}"
 BUILD_DIR=""
 BUILD_LABEL=""
 
-# Default llama.cpp release:
-# - latest GitHub release observed during troubleshooting on 2026-04-08: b8693
-#   (commit e8f508269)
-DEFAULT_LLAMA_VERSION="b8693"
+# Pin the default to a reproducible upstream release.
+DEFAULT_LLAMA_VERSION="b13026"
 
 # Internal flags
 SKIP_BUILD=0
+BUILD_ONLY=0
 INSTALL_DEPS=1
 TARGET_VERSION="${DEFAULT_LLAMA_VERSION}"
 RUN_MODE="${DEFAULT_MODE}"
@@ -118,10 +99,10 @@ Arguments:
 
 Update & Build Options:
   --scan-folder              Perform FULL BUILD and set mode to directory scanning.
-                             This is the DEFAULT mode.
   --scan-ini                 Perform FULL BUILD and set mode to INI preset.
-                             Requires /etc/llama/models.ini file.
+                             This is the default mode.
   --no-deps                  Skip system dependency installation (apt-get).
+  --build-only               Compile without changing configuration or systemd.
 
 Fast Switch Options (No Recompile):
   --switch-to-scan-folder    Quickly reconfigure service to Folder Mode WITHOUT compiling.
@@ -136,18 +117,19 @@ General Options:
 Backend selection:
   Default backend is '${LLAMA_BACKEND}'.
   To force ROCm/HIP for a run:
-    LLAMA_BACKEND=hip $(basename "$0") --scan-ini
+    ROCM_PATH=/opt/rocm-10.0.0 LLAMA_BACKEND=hip $(basename "$0") --scan-ini
   Dedicated Vulkan wrapper:
     ./update-llama-vulkan.sh --scan-ini
+  Build tuning: LLAMA_VULKAN_SDK, LLAMA_BUILD_JOBS
 
 Configuration file behavior:
   The script CHECKS for the existence of /etc/llama/models.ini and router.env.
-  If files exist, they are NOT overwritten (preserving your changes).
+  Existing models.ini and non-managed router.env settings are preserved.
   If files are missing, they will be created from default templates.
   --check-only never modifies files or systemd state.
 
 Examples:
-  $(basename "$0")                          # Full update to ${DEFAULT_LLAMA_VERSION} + build + folder mode
+  $(basename "$0")                          # Full update to ${DEFAULT_LLAMA_VERSION} + build + INI mode
   $(basename "$0") --scan-ini               # Full update to ${DEFAULT_LLAMA_VERSION} + build + INI mode
   LLAMA_BACKEND=hip $(basename "$0") --scan-ini
                                             # Full update using HIP/ROCm
@@ -197,12 +179,16 @@ install_dependencies() {
   # - build tools (git, cmake, gcc, pkg-config)
   # - libraries (curl, ssl)
   # - python (for scripts)
+  local backend_packages=()
+  if [[ "${LLAMA_BACKEND}" == vulkan ]]; then
+    backend_packages=(libvulkan1 libvulkan-dev mesa-vulkan-drivers vulkan-tools glslc spirv-headers)
+  fi
   apt-get install -y \
     git ca-certificates curl \
     cmake build-essential pkg-config \
     libcurl4-openssl-dev libssl-dev \
     python3 python3-venv python3-pip \
-    libvulkan-dev mesa-vulkan-drivers vulkan-tools
+    "${backend_packages[@]}"
 
   STATUS_DEPS="Installed/Verified"
   success "Dependencies verified."
@@ -218,6 +204,10 @@ while [[ $# -gt 0 ]]; do
     -h|--help)
       show_help
       exit 0
+      ;;
+    --build-only)
+      BUILD_ONLY=1
+      shift
       ;;
     --no-deps)
       INSTALL_DEPS=0
@@ -293,13 +283,27 @@ prepare_repo() {
   if [[ ! -d "${LLAMA_DIR}/.git" ]]; then
     log "Cloning repository to ${LLAMA_DIR}..."
     mkdir -p "$(dirname "${LLAMA_DIR}")"
-    git clone "${REPO_URL}" "${LLAMA_DIR}"
+    if [[ "${TARGET_VERSION}" =~ ^b[0-9]+$ ]]; then
+      git clone --depth 1 --branch "${TARGET_VERSION}" "${REPO_URL}" "${LLAMA_DIR}"
+    else
+      git clone "${REPO_URL}" "${LLAMA_DIR}"
+    fi
   fi
 
   cd "${LLAMA_DIR}"
 
   log "Fetching updates from remote..."
-  git fetch --all --tags --force
+  if [[ "${TARGET_VERSION}" =~ ^b[0-9]+$ ]]; then
+    if ! git show-ref --verify --quiet "refs/tags/${TARGET_VERSION}"; then
+      git fetch --no-tags --depth=1 origin "refs/tags/${TARGET_VERSION}:refs/tags/${TARGET_VERSION}"
+    fi
+  else
+    if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
+      git fetch --unshallow --tags origin '+refs/heads/*:refs/remotes/origin/*'
+    else
+      git fetch --all --tags --force
+    fi
+  fi
 
   if [[ -n "$(git status --porcelain)" ]]; then
     warn "Repository has local changes. Executing git stash..."
@@ -307,7 +311,11 @@ prepare_repo() {
   fi
 
   log "Switching to version: ${TARGET_VERSION}..."
-  git checkout "${TARGET_VERSION}" || die "Failed to switch to version ${TARGET_VERSION}."
+  if git show-ref --verify --quiet "refs/tags/${TARGET_VERSION}"; then
+    git checkout --detach "refs/tags/${TARGET_VERSION}"
+  else
+    git checkout "${TARGET_VERSION}"
+  fi
 
   if git show-ref --verify --quiet "refs/heads/${TARGET_VERSION}"; then
     git pull --ff-only origin "${TARGET_VERSION}" || die "Git pull failed"
@@ -317,6 +325,20 @@ prepare_repo() {
   success "Repository ready: $(git rev-parse --short HEAD)"
 }
 
+validate_build_tools() {
+  case "${LLAMA_BACKEND}" in
+    hip)
+      [[ -x "${ROCM_PATH}/bin/amdclang++" ]] || die "Set ROCM_PATH to a ROCm 10 SDK with bin/amdclang++."
+      ;;
+    vulkan)
+      if [[ -d "${LLAMA_VULKAN_SDK}" ]]; then
+        [[ -x "${LLAMA_VULKAN_SDK}/bin/glslc" && -d "${LLAMA_VULKAN_SDK}/include" ]] ||
+          die "Incomplete Vulkan SDK at ${LLAMA_VULKAN_SDK}."
+      fi
+      ;;
+  esac
+}
+
 clean_and_build() {
   STATUS_BUILD="Rebuilt (${BUILD_LABEL})"
   cd "${LLAMA_DIR}"
@@ -324,28 +346,47 @@ clean_and_build() {
   log "Cleaning build directory (${BUILD_DIR})..."
   rm -rf "${BUILD_DIR}"
 
+  local release_cmake_args=()
+  if [[ "${TARGET_VERSION}" =~ ^b([0-9]+)$ ]]; then
+    release_cmake_args=("-DLLAMA_BUILD_NUMBER=${BASH_REMATCH[1]}")
+  fi
+
   log "Configuring CMake (${BUILD_LABEL})..."
 
   case "${LLAMA_BACKEND}" in
     hip)
-      export ROCM_PATH="${ROCM_PATH}"
-      export HIP_PATH="${HIP_PATH}"
+      unset LLVM_PATH HSA_OVERRIDE_GFX_VERSION
+      export ROCM_PATH HIP_PATH
+      export PATH="${ROCM_PATH}/bin:${PATH}"
+      export LD_LIBRARY_PATH="${ROCM_PATH}/lib"
       cmake -B "${BUILD_DIR}" \
         -DGGML_HIP=ON \
-        -DGGML_HIPBLAS=ON \
+        -DCMAKE_HIP_COMPILER="${ROCM_PATH}/bin/amdclang++" \
         -DAMDGPU_TARGETS="gfx1151" \
         -DCMAKE_BUILD_TYPE="${CMAKE_BUILD_TYPE}" \
-        -DCMAKE_PREFIX_PATH="${ROCM_PATH}"
+        -DCMAKE_PREFIX_PATH="${ROCM_PATH}" \
+        "${release_cmake_args[@]}"
       ;;
     vulkan)
+      local vulkan_cmake_args=()
+      if [[ -d "${LLAMA_VULKAN_SDK}" ]]; then
+        log "Using Vulkan build tools from ${LLAMA_VULKAN_SDK}"
+        vulkan_cmake_args=(
+          "-DVulkan_GLSLC_EXECUTABLE=${LLAMA_VULKAN_SDK}/bin/glslc"
+          "-DVulkan_INCLUDE_DIR=${LLAMA_VULKAN_SDK}/include"
+          "-DGGML_VULKAN_SPIRV_INCLUDE_DIR=${LLAMA_VULKAN_SDK}/include"
+        )
+      fi
       cmake -B "${BUILD_DIR}" \
         -DGGML_VULKAN=ON \
-        -DCMAKE_BUILD_TYPE="${CMAKE_BUILD_TYPE}"
+        -DCMAKE_BUILD_TYPE="${CMAKE_BUILD_TYPE}" \
+        "${release_cmake_args[@]}" "${vulkan_cmake_args[@]}"
       ;;
   esac
 
-  log "Compiling (Jobs: $(nproc))..."
-  cmake --build "${BUILD_DIR}" --config Release -j"$(nproc)"
+  local jobs="${LLAMA_BUILD_JOBS:-$(nproc)}"
+  log "Compiling (Jobs: ${jobs})..."
+  cmake --build "${BUILD_DIR}" --config Release --target llama-server llama-cli llama-bench -j"${jobs}"
 
   if [[ ! -x "${LLAMA_DIR}/${BUILD_DIR}/bin/llama-server" ]]; then
     die "Compilation finished, but llama-server binary not found."
@@ -372,69 +413,26 @@ ensure_ini_file() {
   STATUS_INI="Created New"
 
   cat >"${INI_FILE}" <<INIEOF
-# /etc/llama/models.ini
-# llama.cpp llama-server (Router Mode) — model presets (INI)
-# Created by update script on $(date -Is)
-
 version = 1
 
-# -----------------------------------------------------------------------------
-# "Default" preset
-# -----------------------------------------------------------------------------
-[default]
-ctx-size = 16196
-n-gpu-layers = 999
+[*]
+n-gpu-layers = all
 warmup = 0
 
-# -----------------------------------------------------------------------------
-# Local GGUF models
-# -----------------------------------------------------------------------------
-
-[O-Researcher-72B-rl.i1-Q4_K_M]
-model = ${MODELS_DIR}/O-Researcher-72B-rl.i1-Q4_K_M.gguf
-ctx-size = 16196
-n-gpu-layers = 999
-warmup = 0
-
-[nvidia_Nemotron-3-Nano-30B-A3B-Q5_K_L]
-model = ${MODELS_DIR}/nvidia_Nemotron-3-Nano-30B-A3B-Q5_K_L.gguf
-ctx-size = 16196
-n-gpu-layers = 999
-warmup = 0
-
-[allura-forge_Llama-3.3-8B-Instruct-Q6_K_L]
-model = ${MODELS_DIR}/allura-forge_Llama-3.3-8B-Instruct-Q6_K_L.gguf
-ctx-size = 16196
-n-gpu-layers = 999
-warmup = 0
-
-[zai-org_GLM-4.6V-Flash-Q6_K]
-model = ${MODELS_DIR}/zai-org_GLM-4.6V-Flash-Q6_K.gguf
-ctx-size = 16196
-n-gpu-layers = 999
-warmup = 0
-
-[tinyllama-1.1b-chat-v1.0.Q4_0]
-model = ${MODELS_DIR}/tinyllama-1.1b-chat-v1.0.Q4_0.gguf
-ctx-size = 2048
-n-gpu-layers = 999
-warmup = 0
-
-[Qwen3-VL-30B-A3B-Instruct-Q4_K_M]
-model  = ${MODELS_DIR}/Qwen3-VL-30B-A3B-Instruct-Q4_K_M/model.gguf
-mmproj = ${MODELS_DIR}/Qwen3-VL-30B-A3B-Instruct-Q4_K_M/mmproj.gguf
-ctx-size = 16196
-n-gpu-layers = 999
-warmup = 0
-
-[nomic-embed-text-v1.5.Q4_K_M]
-model = ${MODELS_DIR}/nomic-embed-text-v1.5.Q4_K_M.gguf
-embeddings = 1
-ctx-size = 8192
-n-gpu-layers = 999
-warmup = 0
+[Qwen4-35B-A3B-UD-Q6_K_XL]
+model = ${MODELS_DIR}/Qwen4-35B-A3B-UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00001-of-00002.gguf
+ctx-size = 524288
+parallel = 2
+kv-unified = 1
+ubatch-size = 1024
+sleep-idle-seconds = 1200
+flash-attn = on
+load-mode = mmap
+lazy-mode = on
+override-tensor = per_layer_token_embd=CPU
+spec-type = draft-mtp
+spec-draft-n-max = 2
 INIEOF
-
   chmod 0644 "${INI_FILE}"
 }
 
@@ -452,17 +450,6 @@ ensure_env_file() {
 
   cat >"${ENV_FILE}" <<ENVEOF
 # Generated by update-llama.sh on $(date -Is)
-# Version: ${TARGET_VERSION}
-
-# Hardware / ROCm
-ROCM_PATH=${ROCM_PATH}
-HIP_PATH=${HIP_PATH}
-ROCR_VISIBLE_DEVICES=${ROCR_VISIBLE_DEVICES}
-# Fix library paths for ROCm
-LD_LIBRARY_PATH=${ROCM_PATH}/lib:\${LD_LIBRARY_PATH}
-PATH=${ROCM_PATH}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-LLAMA_ARG_FLASH_ATTN=on
-LLAMA_ARG_MMAP=0
 
 # Caches
 LLAMA_CACHE=${LLAMA_CACHE_DIR}
@@ -474,7 +461,7 @@ TRANSFORMERS_CACHE=${HF_CACHE_DIR}/transformers
 LLAMA_HOST=0.0.0.0
 LLAMA_PORT=11434
 LLAMA_MODELS_DIR=${MODELS_DIR}
-LLAMA_MODELS_MAX=1
+LLAMA_MODELS_MAX=2
 LLAMA_CTX=32768
 LLAMA_NGL=999
 
@@ -491,12 +478,11 @@ sync_env_file() {
 
   awk -v backend="${LLAMA_BACKEND}" \
       -v target="${TARGET_VERSION}" \
-      -v override="${HSA_OVERRIDE_GFX_VERSION}" \
+      -v rocm="${ROCM_PATH}" -v hip="${HIP_PATH}" \
       -v bin_path="${BIN_PATH}" '
     BEGIN {
       active_backend = 0
       active_version = 0
-      hsa = 0
       bin = 0
     }
     /^# Active backend:/ {
@@ -509,11 +495,7 @@ sync_env_file() {
       active_version = 1
       next
     }
-    /^HSA_OVERRIDE_GFX_VERSION=/ {
-      print "HSA_OVERRIDE_GFX_VERSION=" override
-      hsa = 1
-      next
-    }
+    /^(ROCM_PATH|HIP_PATH|LD_LIBRARY_PATH|HSA_OVERRIDE_GFX_VERSION)=/ && backend == "hip" { next }
     /^LLAMA_SERVER_BIN=/ {
       print "LLAMA_SERVER_BIN=" bin_path
       bin = 1
@@ -527,8 +509,10 @@ sync_env_file() {
       if (!active_version) {
         print "# Active llama.cpp version: " target
       }
-      if (!hsa) {
-        print "HSA_OVERRIDE_GFX_VERSION=" override
+      if (backend == "hip") {
+        print "ROCM_PATH=" rocm
+        print "HIP_PATH=" hip
+        print "LD_LIBRARY_PATH=" rocm "/lib"
       }
       if (!bin) {
         print "LLAMA_SERVER_BIN=" bin_path
@@ -536,6 +520,7 @@ sync_env_file() {
     }
   ' "${ENV_FILE}" > "${tmp_env}"
 
+  cp -p -- "${ENV_FILE}" "${ENV_FILE}.bak.$(date -u +%Y%m%dT%H%M%S%N)"
   mv "${tmp_env}" "${ENV_FILE}"
   chmod 0644 "${ENV_FILE}"
   STATUS_ENV="Updated Runtime Selection"
@@ -605,6 +590,10 @@ manage_systemd_unit() {
   local UNIT_PATH="/etc/systemd/system/${UNIT_NAME}"
   local TEMP_UNIT=$(mktemp)
   local EXEC_START_CMD=""
+  local runtime_settings=""
+  if [[ "${LLAMA_BACKEND}" == hip ]]; then
+    runtime_settings="UnsetEnvironment=LLVM_PATH HSA_OVERRIDE_GFX_VERSION"
+  fi
 
   # Building ExecStart command based on mode
   if [[ "${RUN_MODE}" == "scan-ini" ]]; then
@@ -643,6 +632,7 @@ Group=root
 WorkingDirectory=${LLAMA_DIR}
 EnvironmentFile=${ENV_FILE}
 Environment=HOME=/root
+${runtime_settings}
 
 # Pre-flight checks
 ExecStartPre=/usr/bin/test -x \${LLAMA_SERVER_BIN}
@@ -666,6 +656,10 @@ UNITEOF
     STATUS_UNIT="No Change"
     rm "${TEMP_UNIT}"
   else
+    if [[ -f "${UNIT_PATH}" ]]; then
+      cp -p -- "${UNIT_PATH}" "${UNIT_PATH}.bak.$(date -u +%Y%m%dT%H%M%S%N)"
+    fi
+    chmod 0644 "${TEMP_UNIT}"
     mv "${TEMP_UNIT}" "${UNIT_PATH}"
     warn "Systemd service file (${UNIT_PATH}) - UPDATED (Mode: ${RUN_MODE})."
     STATUS_UNIT="Updated (Mode: ${RUN_MODE})"
@@ -719,22 +713,38 @@ main() {
     return 0
   fi
 
+  if [[ "${SKIP_BUILD}" == 0 ]]; then
+    validate_build_tools
+  fi
+
   require_root
+  exec 9>/run/lock/update-llama.lock
+  flock -n 9 || die "Another llama.cpp update is already running."
+  if [[ "${BUILD_ONLY}" == 1 ]]; then
+    if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet "${UNIT_NAME}"; then
+      die "Stop ${UNIT_NAME} before rebuilding its binaries with --build-only."
+    fi
+    [[ "${SKIP_BUILD}" == 0 ]] || die "--build-only and --switch-to-* cannot be combined."
+    install_dependencies
+    prepare_repo
+    clean_and_build
+    return 0
+  fi
+
   ensure_dirs
 
   # Config file logic (ensure everything is present before stopping service)
   ensure_ini_file
   ensure_env_file
 
-  stop_service
-
   if [[ "${SKIP_BUILD}" == "1" ]]; then
     # FAST SWITCH MODE: Verify binary, skip build/repo
     check_existing_binary
   else
-    # FULL UPDATE MODE: Install deps, update repo and recompile
+    # Keep the running router available while installing dependencies and fetching source.
     install_dependencies
     prepare_repo
+    stop_service
     clean_and_build
   fi
 

@@ -120,17 +120,9 @@ The important point is that router mode here is still controlled, not "load ever
 
 ## Does router mode load many models at the same time?
 
-Not in the reference setup.
-
-The public examples document a configuration where:
-
-- `LLAMA_MODELS_MAX=1`
-
-in `router.env`.
-
-That means the router is intentionally limited to one loaded model at a time. This reduces memory pressure and fits the reference approach to idle model recycling.
-
-If you increase that value, you are making a different memory trade-off. That may be useful on some systems, but it is not the operating assumption documented here.
+The reference router allows up to two loaded models with
+`LLAMA_MODELS_MAX=2` in `router.env`. Set it to `1` to reduce memory use.
+Qwen4 separately allows two requests to use its shared context.
 
 ## Why are `router.env` and `models.ini` treated as operator-owned files?
 
@@ -147,31 +139,10 @@ Those are exactly the files that usually drift between machines. Keeping them cl
 
 ## How many tokens per second can a PC like this reach on `llama.cpp`?
 
-There is no single honest number.
-
-On this class of hardware, the practical answer depends heavily on:
-
-- model family
-- quantization
-- context size
-- router settings
-- backend choice
-- and, for "thinking" models, time to first output token rather than only steady-state `tok/s`
-
-As a rough Vulkan snapshot from the refreshed reference environment, the observed range was approximately:
-
-- about `4.6 tok/s` on a much heavier `72B` model
-- around `24 tok/s` on a `9B` class model
-- around `43-49 tok/s` on several `26B-35B` models
-- around `62 tok/s` on `nvidia_Nemotron-3-Nano-30B-A3B-Q5_K_L`
-
-For the full model-by-model table, see:
-
-- [llama-backend.md](llama-backend.md)
-
-In practice, the more useful question is often not only "how many tokens per second?" but also "how long until the first token appears?".
-
-That is one reason the reference notes call out `gemma` A4B and `Nemotron` A3B style models as especially pleasant in real use on this kind of machine.
+Qwen4-35B-A3B UD-Q6_K_XL reached 63.6 tok/s on Vulkan and 59.6 tok/s on
+ROCm 10.0.0 for single-request generation. The
+[Qwen4 benchmark](llama-backend.md#qwen4-benchmark) also covers concurrent
+throughput and long-prompt processing.
 
 ## Why are there so many mounts?
 

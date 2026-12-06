@@ -28,7 +28,6 @@ This shows the public-safe configuration pattern for MCP-based ComfyUI and searc
 ### `llama/`
 
 - `models.ini.example`
-- `models.ini.example2`
 - `router.env.example`
 - [README.md](llama/README.md)
 

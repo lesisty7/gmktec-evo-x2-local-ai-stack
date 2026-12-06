@@ -58,7 +58,7 @@ It is not trying to be:
 
 - hardware reference: `GMKtec Evo-X2`, `Ryzen AI Max+ 395`, `Radeon 8060S`, `128 GB RAM`
 - platform shape: `Proxmox -> privileged Ubuntu LXC -> Docker`
-- LLM path: `llama.cpp` in router mode, currently defaulting to Vulkan with HIP/ROCm retained as a fallback path
+- LLM path: `llama.cpp` in router mode, with Vulkan as the default and ROCm 10.0.0 available for gfx1151
 - image path: `ComfyUI` with `FLUX.2 klein 9B Q5 GGUF`
 - fallback image path: `Juggernaut XL Lightning`
 - video path: `LTX 2.3`
@@ -251,7 +251,7 @@ The local LLM serving path is documented in three layers:
 - public-safe management script: [scripts/llama/update-llama.sh](scripts/llama/update-llama.sh)
 - dedicated Vulkan wrapper: [scripts/llama/update-llama-vulkan.sh](scripts/llama/update-llama-vulkan.sh)
 
-That backend document now also includes an informal Vulkan throughput snapshot for several currently used models.
+See the [Qwen4 benchmark](docs/llama-backend.md#qwen4-benchmark) for single-request, concurrent and prompt-processing throughput on Vulkan and ROCm 10.0.0.
 
 Important assumption:
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-06
+
+- Pin the llama.cpp manager to b13026 with Vulkan and INI preset mode by default.
+- Replace legacy model examples with the tested Qwen4-35B-A3B UD-Q6_K_XL preset.
+- Document the isolated ROCm 10.0.0 runtime for gfx1151 and publish Qwen4 results for both backends.
+
 ## 2026-04-08
 
 ### llama.cpp refresh
