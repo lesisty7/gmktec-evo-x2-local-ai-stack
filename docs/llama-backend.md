@@ -25,8 +25,9 @@ printf '%s  %s\n' \
     "${sdk_version}/x86_64/bin/glslc" "${sdk_version}/x86_64/include"
 ```
 
-Download both Qwen4 GGUF shards and install the preset as described in
-[the model setup](../examples/llama/README.md). Then build and start the router:
+Download both Qwen4 GGUF shards and `mmproj-F16.gguf`, then install the preset
+as described in [the model setup](../examples/llama/README.md). The `mmproj`
+file enables image and video input; video also needs `ffmpeg` in `PATH`. Then build and start the router:
 
 ```bash
 sudo ./scripts/llama/update-llama.sh

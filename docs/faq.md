@@ -144,6 +144,21 @@ ROCm 10.0.0 for single-request generation. The
 [Qwen4 benchmark](llama-backend.md#qwen4-benchmark) also covers concurrent
 throughput and long-prompt processing.
 
+## Why does Qwen4 answer image or video requests with an error?
+
+Image and video input need two extra pieces besides the GGUF shards:
+
+- the vision projector `mmproj-F16.gguf` from the Unsloth repository, set with
+  `mmproj = ...` in the Qwen4 preset; without it `/v1/models` reports the
+  model as text-only
+- `ffmpeg` and `ffprobe` in the router's `PATH` for video
+  (`apt-get install ffmpeg` inside the LXC, or `--video-ffmpeg-dir`); without
+  them a video request fails with `Failed to load image or audio file` even
+  though images work
+
+Restart `llama-router` after either change. See
+[the model setup](../examples/llama/README.md).
+
 ## Why are there so many mounts?
 
 Because the reference stack strongly separates:

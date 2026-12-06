@@ -6,6 +6,7 @@ warmup = 0
 
 [Qwen4-35B-A3B-UD-Q6_K_XL]
 model = /mnt/ai-models/llm/Qwen4-35B-A3B-UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00001-of-00002.gguf
+mmproj = /mnt/ai-models/llm/Qwen4-35B-A3B-UD-Q6_K_XL/mmproj-F16.gguf
 ctx-size = 524288
 parallel = 2
 kv-unified = 1

@@ -3,6 +3,8 @@
 The example uses `Qwen4-35B-A3B-UD-Q6_K_XL` in INI preset mode.
 Download both GGUF shards from the
 [Unsloth model directory](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/main/UD-Q6_K_XL)
+and the vision projector `mmproj-F16.gguf` from the
+[repository root](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/main)
 into the same directory inside the Ubuntu LXC:
 
 ```bash
@@ -16,12 +18,23 @@ into the same directory inside the Ubuntu LXC:
     wget -c -O "$model_dir/$file" \
       "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-Q6_K_XL/$file"
   done
+  wget -c -O "$model_dir/mmproj-F16.gguf" \
+    "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/mmproj-F16.gguf"
 )
 ```
 
 Keep the filenames ending in `-00001-of-00002.gguf` and
 `-00002-of-00002.gguf`. Point the preset at the first shard. llama.cpp
 finds the second shard by filename.
+
+Qwen4 accepts text, image and video input. The GGUF shards hold only the
+language model; image and video input need the `mmproj` line in the preset,
+pointing at `mmproj-F16.gguf` (about 0.9 GB, F16 suits Vulkan; `BF16` and
+`F32` variants also exist). Without it the router reports the model as
+text-only. Video input also needs `ffmpeg` and `ffprobe` in the router's
+`PATH` (`apt-get install ffmpeg`); `--video-ffmpeg-dir` points llama-server
+elsewhere. After loading, `/v1/models` lists
+`"input_modalities": ["text", "image", "video"]` for the model.
 
 - [models.ini.example](models.ini.example) uses the tested 524,288-token
   context, two request slots and built-in MTP. It configures idle recycling

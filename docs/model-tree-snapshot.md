@@ -29,7 +29,8 @@ Read this tree as a concrete example of a workable layout, not as a required uni
 ├── llm
 │   └── Qwen4-35B-A3B-UD-Q6_K_XL
 │       ├── Qwen4-35B-A3B-UD-Q6_K_XL-00001-of-00002.gguf
-│       └── Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
+│       ├── Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
+│       └── mmproj-F16.gguf
 └── sd
     ├── archive
     │   ├── 2026-04-05-manifest

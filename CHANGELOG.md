@@ -5,6 +5,7 @@
 - Pin the llama.cpp manager to b13026 with Vulkan and INI preset mode by default.
 - Replace legacy model examples with the tested Qwen4-35B-A3B UD-Q6_K_XL preset.
 - Document the isolated ROCm 10.0.0 runtime for gfx1151 and publish Qwen4 results for both backends.
+- Add the Qwen4 `mmproj-F16.gguf` vision projector to the preset and install `ffmpeg` for image and video input; add an FAQ entry on missing `ffmpeg` for video.
 
 ## 2026-04-08
 

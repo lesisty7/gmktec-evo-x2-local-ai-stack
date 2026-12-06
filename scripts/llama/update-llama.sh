@@ -179,6 +179,7 @@ install_dependencies() {
   # - build tools (git, cmake, gcc, pkg-config)
   # - libraries (curl, ssl)
   # - python (for scripts)
+  # - ffmpeg (video input for multimodal models)
   local backend_packages=()
   if [[ "${LLAMA_BACKEND}" == vulkan ]]; then
     backend_packages=(libvulkan1 libvulkan-dev mesa-vulkan-drivers vulkan-tools glslc spirv-headers)
@@ -188,6 +189,7 @@ install_dependencies() {
     cmake build-essential pkg-config \
     libcurl4-openssl-dev libssl-dev \
     python3 python3-venv python3-pip \
+    ffmpeg \
     "${backend_packages[@]}"
 
   STATUS_DEPS="Installed/Verified"
@@ -421,6 +423,7 @@ warmup = 0
 
 [Qwen4-35B-A3B-UD-Q6_K_XL]
 model = ${MODELS_DIR}/Qwen4-35B-A3B-UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00001-of-00002.gguf
+mmproj = ${MODELS_DIR}/Qwen4-35B-A3B-UD-Q6_K_XL/mmproj-F16.gguf
 ctx-size = 524288
 parallel = 2
 kv-unified = 1
