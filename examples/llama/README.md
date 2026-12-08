@@ -37,10 +37,14 @@ elsewhere. After loading, `/v1/models` lists
 `"input_modalities": ["text", "image", "video"]` for the model.
 
 - [models.ini.example](models.ini.example) uses the tested 524,288-token
-  context, two request slots and built-in MTP. It configures idle recycling
-  after 1,200 seconds.
+  context, four request slots, built-in MTP with three draft tokens and
+  `ngram-mod` speculation. It configures idle recycling after 1,200 seconds.
+  The optional `UD-Q4_K_XL` preset is faster for long-input or high-volume
+  jobs. Download its shards from the
+  [UD-Q4_K_XL directory](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/main/UD-Q4_K_XL)
+  the same way, or remove the preset. It reuses the Q6 vision projector.
 - [router.env.example](router.env.example) shows the default Vulkan binary,
-  cache paths and a limit of two loaded models.
+  cache paths and a limit of one loaded model.
 
 On a new deployment, the [update script](../../scripts/llama/update-llama.sh)
 generates both files under `/etc/llama`. On an existing deployment, back up
@@ -51,4 +55,6 @@ the preset's mmap loading mode. Adjust the model path if you downloaded to a
 different directory.
 
 See [the backend guide](../../docs/llama-backend.md) for the Vulkan build,
-isolated ROCm 10 setup and throughput measurements.
+isolated ROCm 10 setup and the earlier backend comparison. See
+[Qwen4 benchmarks](../../docs/qwen4-benchmarks.md) for quantization and
+settings results.

@@ -120,9 +120,10 @@ The important point is that router mode here is still controlled, not "load ever
 
 ## Does router mode load many models at the same time?
 
-The reference router allows up to two loaded models with
-`LLAMA_MODELS_MAX=2` in `router.env`. Set it to `1` to reduce memory use.
-Qwen4 separately allows two requests to use its shared context.
+No. The reference router keeps one loaded model with `LLAMA_MODELS_MAX=1` in
+`router.env`. Two Qwen4-sized models can exhaust the shared memory. Requesting
+another preset unloads the current one, which costs a 20–30 s reload. Qwen4
+separately allows four requests to use its shared context.
 
 ## Why are `router.env` and `models.ini` treated as operator-owned files?
 
@@ -139,10 +140,12 @@ Those are exactly the files that usually drift between machines. Keeping them cl
 
 ## How many tokens per second can a PC like this reach on `llama.cpp`?
 
-Qwen4-35B-A3B UD-Q6_K_XL reached 63.6 tok/s on Vulkan and 59.6 tok/s on
-ROCm 10.0.0 for single-request generation. The
-[Qwen4 benchmark](llama-backend.md#qwen4-benchmark) also covers concurrent
-throughput and long-prompt processing.
+Qwen4-35B-A3B UD-Q6_K_XL on Vulkan generates 55–65 tok/s for one chat and
+about 170 tok/s for code edits that repeat their input, with MTP and
+`ngram-mod` speculation. Four concurrent requests reach about 64 tok/s
+combined. UD-Q4_K_XL is up to 32% faster. The
+[Qwen4 benchmarks](qwen4-benchmarks.md) cover settings, quantizations and the
+Vulkan and ROCm comparison.
 
 ## Why does Qwen4 answer image or video requests with an error?
 

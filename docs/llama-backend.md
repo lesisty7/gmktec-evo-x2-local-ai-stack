@@ -2,7 +2,8 @@
 
 The reference backend runs inside the Ubuntu 24.04 LXC on a Ryzen AI Max+ 395
 with Radeon 8060S (`gfx1151`). The router defaults to Vulkan and INI presets.
-Both backend paths below use [llama.cpp b13026](https://github.com/ggml-org/llama.cpp/releases/tag/b13026).
+The Vulkan router uses [llama.cpp b13056](https://github.com/ggml-org/llama.cpp/releases/tag/b13056).
+The ROCm 10 comparison used the official b13026 release binary.
 
 ## Vulkan router
 
@@ -56,9 +57,10 @@ other local entries.
 | `--no-deps` | Skip installing apt packages. |
 
 Append a tag, branch or commit to override the pinned release. Use the INI
-mode for the Qwen4 settings shown below. The router example allows two loaded
-models. Qwen4's `parallel = 2` controls concurrent requests to Qwen4 itself,
-with both slots drawing from the same 524,288-token KV cache.
+mode for the Qwen4 settings shown below. The router example allows one loaded
+model, so a second large model cannot exhaust the shared memory. Qwen4's
+`parallel = 4` controls concurrent requests to Qwen4 itself, with all four
+slots drawing from the same 524,288-token KV cache.
 [Idle memory recycling](memory-recycling.md) describes the model timeout.
 
 ## ROCm 10.0.0 on gfx1151
@@ -117,7 +119,11 @@ This requires a ROCm SDK with `bin/amdclang++` and targets `gfx1151`.
 To return an existing router to Vulkan, run the Vulkan wrapper with
 `--switch-to-scan-ini`.
 
-## Qwen4 benchmark
+## Qwen4 benchmark: Vulkan and ROCm
+
+The current preset, quantization comparison and tuning results are in
+[Qwen4 benchmarks](qwen4-benchmarks.md). This section keeps the earlier
+backend comparison.
 
 Measured on 2026-12-06 in the reference LXC using
 `Qwen4-35B-A3B-UD-Q6_K_XL`, a 524,288-token shared KV cache, two request

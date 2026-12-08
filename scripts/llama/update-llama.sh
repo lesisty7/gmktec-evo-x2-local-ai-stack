@@ -35,7 +35,7 @@ BUILD_DIR=""
 BUILD_LABEL=""
 
 # Pin the default to a reproducible upstream release.
-DEFAULT_LLAMA_VERSION="b13026"
+DEFAULT_LLAMA_VERSION="b13056"
 
 # Internal flags
 SKIP_BUILD=0
@@ -425,7 +425,7 @@ warmup = 0
 model = ${MODELS_DIR}/Qwen4-35B-A3B-UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00001-of-00002.gguf
 mmproj = ${MODELS_DIR}/Qwen4-35B-A3B-UD-Q6_K_XL/mmproj-F16.gguf
 ctx-size = 524288
-parallel = 2
+parallel = 4
 kv-unified = 1
 ubatch-size = 1024
 sleep-idle-seconds = 1200
@@ -433,8 +433,8 @@ flash-attn = on
 load-mode = mmap
 lazy-mode = on
 override-tensor = per_layer_token_embd=CPU
-spec-type = draft-mtp
-spec-draft-n-max = 2
+spec-type = draft-mtp,ngram-mod
+spec-draft-n-max = 3
 INIEOF
   chmod 0644 "${INI_FILE}"
 }
@@ -464,7 +464,7 @@ TRANSFORMERS_CACHE=${HF_CACHE_DIR}/transformers
 LLAMA_HOST=0.0.0.0
 LLAMA_PORT=11434
 LLAMA_MODELS_DIR=${MODELS_DIR}
-LLAMA_MODELS_MAX=2
+LLAMA_MODELS_MAX=1
 LLAMA_CTX=32768
 LLAMA_NGL=999
 

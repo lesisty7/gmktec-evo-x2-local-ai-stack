@@ -251,7 +251,7 @@ The local LLM serving path is documented in three layers:
 - public-safe management script: [scripts/llama/update-llama.sh](scripts/llama/update-llama.sh)
 - dedicated Vulkan wrapper: [scripts/llama/update-llama-vulkan.sh](scripts/llama/update-llama-vulkan.sh)
 
-See the [Qwen4 benchmark](docs/llama-backend.md#qwen4-benchmark) for single-request, concurrent and prompt-processing throughput on Vulkan and ROCm 10.0.0.
+See the [Qwen4 benchmarks](docs/qwen4-benchmarks.md) for expected speed, tested llama.cpp settings and a quantization comparison.
 
 Important assumption:
 

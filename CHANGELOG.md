@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-08
+
+- Pin the llama.cpp manager to b13056.
+- Update the Qwen4 preset to four slots, MTP depth 3 and `ngram-mod` speculation; add an optional `UD-Q4_K_XL` preset.
+- Limit the router to one loaded model.
+- Add [Qwen4 benchmarks](docs/qwen4-benchmarks.md) covering settings, quantizations (Unsloth Q6/Q5/Q4, AtomicChat MTP-v2) and engine comparisons, plus the chat benchmark script.
+
 ## 2026-12-06
 
 - Pin the llama.cpp manager to b13026 with Vulkan and INI preset mode by default.

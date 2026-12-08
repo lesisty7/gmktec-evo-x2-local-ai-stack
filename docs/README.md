@@ -15,6 +15,7 @@
 ## LLM and Model Docs
 
 - [llama-backend.md](llama-backend.md)
+- [qwen4-benchmarks.md](qwen4-benchmarks.md)
 - [memory-recycling.md](memory-recycling.md)
 - [comfyui-workflow-diagrams.md](comfyui-workflow-diagrams.md)
 - [model-layout.md](model-layout.md)

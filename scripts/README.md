@@ -16,7 +16,7 @@ A public-safe `llama.cpp` manager script for:
 - switching between folder scanning and INI preset mode
 - updating the `systemd` service
 
-The manager builds `b13026` with Vulkan and INI preset mode by default. It supports a build-only run and an opt-in HIP source build with the ROCm 10 SDK. See the [backend guide](../docs/llama-backend.md) for setup.
+The manager builds `b13056` with Vulkan and INI preset mode by default. It supports a build-only run and an opt-in HIP source build with the ROCm 10 SDK. See the [backend guide](../docs/llama-backend.md) for setup.
 
 Treat it as a reference implementation and adapt it to your own paths and packaging decisions.
 

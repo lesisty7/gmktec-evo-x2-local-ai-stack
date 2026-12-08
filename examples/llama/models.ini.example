@@ -4,11 +4,12 @@ version = 1
 n-gpu-layers = all
 warmup = 0
 
+# Default preset. Tested on llama.cpp b13056 (Vulkan); see docs/qwen4-benchmarks.md.
 [Qwen4-35B-A3B-UD-Q6_K_XL]
 model = /mnt/ai-models/llm/Qwen4-35B-A3B-UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00001-of-00002.gguf
 mmproj = /mnt/ai-models/llm/Qwen4-35B-A3B-UD-Q6_K_XL/mmproj-F16.gguf
 ctx-size = 524288
-parallel = 2
+parallel = 4
 kv-unified = 1
 ubatch-size = 1024
 sleep-idle-seconds = 1200
@@ -16,5 +17,21 @@ flash-attn = on
 load-mode = mmap
 lazy-mode = on
 override-tensor = per_layer_token_embd=CPU
-spec-type = draft-mtp
-spec-draft-n-max = 2
+spec-type = draft-mtp,ngram-mod
+spec-draft-n-max = 3
+
+# Optional faster preset for long-input or high-volume jobs. It reuses the Q6 vision projector.
+[Qwen4-35B-A3B-UD-Q4_K_XL]
+model = /mnt/ai-models/llm/Qwen4-35B-A3B-UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+mmproj = /mnt/ai-models/llm/Qwen4-35B-A3B-UD-Q6_K_XL/mmproj-F16.gguf
+ctx-size = 524288
+parallel = 4
+kv-unified = 1
+ubatch-size = 1024
+sleep-idle-seconds = 1200
+flash-attn = on
+load-mode = mmap
+lazy-mode = on
+override-tensor = per_layer_token_embd=CPU
+spec-type = draft-mtp,ngram-mod
+spec-draft-n-max = 3
